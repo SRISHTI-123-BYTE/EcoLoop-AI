@@ -1,12 +1,15 @@
 import {
   Package, TrendingUp, Leaf, Truck, Plus,
-  Clock, MapPin,
+  Clock, MapPin, AlertCircle,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
+import { deleteResourceListing, getProviderRequests, getProviderResourceListings, updateResourceRequest, updateResourceStatus } from '@/firebase/resources';
+import type { ResourceListing, ResourceRequest } from '@/types';
 
 const stats = [
   { label: 'Active Listings', value: '12', change: '+3', icon: <Package className="w-5 h-5" />, color: 'brand' },
@@ -15,23 +18,67 @@ const stats = [
   { label: 'Pending Pickups', value: '4', change: '2 today', icon: <Truck className="w-5 h-5" />, color: 'warning' },
 ];
 
-const listings = [
-  { name: 'Organic Food Waste', type: 'Food', quantity: '50 kg', status: 'available', receiver: null, posted: '2h ago' },
-  { name: 'Cardboard Packaging', type: 'Packaging', quantity: '120 kg', status: 'pending', receiver: 'Green Foods Inc.', posted: '5h ago' },
-  { name: 'Wooden Pallets', type: 'Wood', quantity: '30 units', status: 'claimed', receiver: 'EcoRecycle Co.', posted: '1d ago' },
-  { name: 'Plastic Containers', type: 'Plastic', quantity: '200 units', status: 'available', receiver: null, posted: '2d ago' },
-  { name: 'Cooking Oil', type: 'Oil', quantity: '25 L', status: 'completed', receiver: 'BioFuel Labs', posted: '3d ago' },
-];
-
 const statusVariant: Record<string, 'success' | 'warning' | 'brand' | 'neutral'> = {
   available: 'success',
   pending: 'warning',
   claimed: 'brand',
   completed: 'neutral',
+  cancelled: 'neutral',
 };
+
+function postedLabel(listing: ResourceListing): string {
+  const created = listing.createdAt as unknown as { toDate?: () => Date } | string;
+  const date = typeof created === 'string' ? new Date(created) : created?.toDate?.();
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : 'Just now';
+}
 
 export default function ProviderDashboard() {
   const { user } = useAuth();
+  const [listings, setListings] = useState<ResourceListing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [requests, setRequests] = useState<ResourceRequest[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+    getProviderResourceListings(user.id)
+      .then(setListings)
+      .catch(() => setLoadError('Unable to load your listings right now.'))
+      .finally(() => setLoading(false));
+    getProviderRequests(user.id).then(setRequests).catch(() => setActionError('Unable to load resource requests.'));
+  }, [user]);
+
+  const changeStatus = async (listing: ResourceListing, status: ResourceListing['status']) => {
+    setActionError('');
+    try {
+      await updateResourceStatus(listing.id, status);
+      setListings((current) => current.map((item) => item.id === listing.id ? { ...item, status } : item));
+    } catch {
+      setActionError('Unable to update this resource.');
+    }
+  };
+
+  const removeListing = async (listing: ResourceListing) => {
+    if (!window.confirm(`Delete ${listing.title}?`)) return;
+    setActionError('');
+    try {
+      await deleteResourceListing(listing.id);
+      setListings((current) => current.filter((item) => item.id !== listing.id));
+    } catch {
+      setActionError('Unable to delete this resource.');
+    }
+  };
+
+  const reviewRequest = async (request: ResourceRequest, status: ResourceRequest['status']) => {
+    try {
+      await updateResourceRequest(request.id, status, request.resourceId);
+      setRequests((current) => current.map((item) => item.id === request.id ? { ...item, status } : item));
+      if (status === 'approved') setListings((current) => current.map((item) => item.id === request.resourceId ? { ...item, status: 'claimed' } : item));
+    } catch {
+      setActionError('Unable to update this request.');
+    }
+  };
 
   return (
     <DashboardLayout>
@@ -64,10 +111,11 @@ export default function ProviderDashboard() {
           <Card className="p-6">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-semibold text-gray-900">Recent Listings</h2>
-              <Button variant="primary" size="sm">
+              <Button to="/provider/resources/new" variant="primary" size="sm">
                 <Plus className="w-4 h-4" /> New Listing
               </Button>
             </div>
+            {(loadError || actionError) && <div className="mb-4 flex items-center gap-2 text-sm text-error-700"><AlertCircle className="w-4 h-4" />{loadError || actionError}</div>}
             <div className="overflow-x-auto scrollbar-hide">
               <table className="w-full">
                 <thead>
@@ -77,21 +125,27 @@ export default function ProviderDashboard() {
                     <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider pb-3 pr-4">Status</th>
                     <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider pb-3 pr-4">Receiver</th>
                     <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider pb-3">Posted</th>
+                    <th className="text-right text-xs font-semibold text-gray-500 uppercase tracking-wider pb-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {listings.map((listing) => (
-                    <tr key={listing.name} className="border-b border-gray-50 hover:bg-brand-50/30 transition-colors">
+                  {loading ? <tr><td colSpan={6} className="py-8 text-center text-sm text-gray-500">Loading your listings...</td></tr> : listings.length === 0 ? <tr><td colSpan={6} className="py-8 text-center text-sm text-gray-500">No resources listed yet.</td></tr> : listings.map((listing) => (
+                    <tr key={listing.id} className="border-b border-gray-50 hover:bg-brand-50/30 transition-colors">
                       <td className="py-3 pr-4">
-                        <div className="font-medium text-gray-900 text-sm">{listing.name}</div>
-                        <div className="text-xs text-gray-500">{listing.type}</div>
+                        <div className="font-medium text-gray-900 text-sm">{listing.title}</div>
+                        <div className="text-xs text-gray-500">{listing.category}</div>
                       </td>
-                      <td className="py-3 pr-4 text-sm text-gray-700">{listing.quantity}</td>
+                      <td className="py-3 pr-4 text-sm text-gray-700">{listing.quantity} {listing.unit}</td>
                       <td className="py-3 pr-4">
                         <Badge variant={statusVariant[listing.status]}>{listing.status}</Badge>
                       </td>
-                      <td className="py-3 pr-4 text-sm text-gray-600">{listing.receiver || '—'}</td>
-                      <td className="py-3 text-sm text-gray-500">{listing.posted}</td>
+                      <td className="py-3 pr-4 text-sm text-gray-600">—</td>
+                      <td className="py-3 text-sm text-gray-500">{postedLabel(listing)}</td>
+                      <td className="py-3 text-right whitespace-nowrap">
+                        <Button to={`/provider/resources/${listing.id}/edit`} variant="ghost" size="sm">Edit</Button>
+                        {listing.status === 'available' && <Button variant="ghost" size="sm" onClick={() => changeStatus(listing, 'cancelled')}>Cancel</Button>}
+                        <Button variant="ghost" size="sm" onClick={() => removeListing(listing)}>Delete</Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -152,7 +206,7 @@ export default function ProviderDashboard() {
           <Card className="p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
             <div className="space-y-2">
-              <Button variant="outline" size="sm" className="w-full justify-start">
+              <Button to="/provider/resources/new" variant="outline" size="sm" className="w-full justify-start">
                 <Plus className="w-4 h-4" /> List New Resource
               </Button>
               <Button variant="outline" size="sm" className="w-full justify-start">
@@ -165,6 +219,10 @@ export default function ProviderDashboard() {
           </Card>
         </div>
       </div>
+      <Card className="p-6 mt-6">
+        <h2 className="text-lg font-semibold text-gray-900 mb-4">Incoming Requests</h2>
+        {requests.length === 0 ? <p className="text-sm text-gray-500">No resource requests yet.</p> : <div className="space-y-3">{requests.map((request) => <div key={request.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border border-gray-100"><div><p className="text-sm font-medium text-gray-900">{request.receiverName}</p><p className="text-xs text-gray-500">{request.message || 'No message provided'}</p></div><div className="flex items-center gap-2"><Badge variant={request.status === 'approved' ? 'success' : request.status === 'rejected' ? 'neutral' : 'warning'}>{request.status}</Badge>{request.status === 'pending' && <><Button variant="secondary" size="sm" onClick={() => reviewRequest(request, 'approved')}>Approve</Button><Button variant="ghost" size="sm" onClick={() => reviewRequest(request, 'rejected')}>Reject</Button></>}</div></div>)}</div>}
+      </Card>
     </DashboardLayout>
   );
 }

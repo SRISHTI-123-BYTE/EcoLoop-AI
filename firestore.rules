@@ -29,5 +29,36 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    match /resources/{resourceId} {
+      allow create: if signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'provider'
+        && request.resource.data.providerId == request.auth.uid
+        && request.resource.data.status == 'available';
+
+      allow read: if signedIn();
+
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.providerId == request.auth.uid
+          && request.resource.data.providerId == resource.data.providerId);
+
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.providerId == request.auth.uid);
+    }
+
+    match /resourceRequests/{requestId} {
+      allow create: if signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'receiver'
+        && request.resource.data.receiverId == request.auth.uid
+        && request.resource.data.providerId == get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.providerId;
+      allow read: if signedIn()
+        && (resource.data.receiverId == request.auth.uid
+          || resource.data.providerId == request.auth.uid
+          || isAdmin());
+      allow update: if signedIn()
+        && (get(/databases/$(database)/documents/resources/$(resource.data.resourceId)).data.providerId == request.auth.uid || isAdmin());
+      allow delete: if signedIn() && resource.data.receiverId == request.auth.uid;
+    }
   }
 }

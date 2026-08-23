@@ -10,8 +10,10 @@ import RegisterPage from '@/pages/RegisterPage';
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
 import ProfilePage from '@/pages/ProfilePage';
 import ProviderDashboard from '@/pages/ProviderDashboard';
+import ResourceListingPage from '@/pages/ResourceListingPage';
 import ReceiverDashboard from '@/pages/ReceiverDashboard';
 import AdminDashboard from '@/pages/AdminDashboard';
+import ResourceDetailPage from '@/pages/ResourceDetailPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -93,6 +95,26 @@ export default function App() {
             }
           />
           <Route
+            path="/provider/resources/new"
+            element={
+              <RequireAuth>
+                <RequireRole role="provider">
+                  <ResourceListingPage />
+                </RequireRole>
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/provider/resources/:resourceId/edit"
+            element={
+              <RequireAuth>
+                <RequireRole role="provider">
+                  <ResourceListingPage />
+                </RequireRole>
+              </RequireAuth>
+            }
+          />
+          <Route
             path="/receiver/dashboard"
             element={
               <RequireAuth>
@@ -101,6 +123,10 @@ export default function App() {
                 </RequireRole>
               </RequireAuth>
             }
+          />
+          <Route
+            path="/receiver/resources/:resourceId"
+            element={<RequireAuth><RequireRole role="receiver"><ResourceDetailPage /></RequireRole></RequireAuth>}
           />
           <Route
             path="/admin/dashboard"
