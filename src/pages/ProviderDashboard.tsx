@@ -1,8 +1,10 @@
 import {
   Package, TrendingUp, Leaf, Truck, Plus,
-  Clock, MapPin, AlertCircle,
+  Clock, MapPin, AlertCircle, Search,
+  Sparkles,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
@@ -10,6 +12,7 @@ import Button from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
 import { deleteResourceListing, getProviderRequests, getProviderResourceListings, updateResourceRequest, updateResourceStatus } from '@/firebase/resources';
 import type { ResourceListing, ResourceRequest } from '@/types';
+import { filterResourceListings } from '@/utils/resourceFiltering';
 
 const stats = [
   { label: 'Active Listings', value: '12', change: '+3', icon: <Package className="w-5 h-5" />, color: 'brand' },
@@ -39,6 +42,9 @@ export default function ProviderDashboard() {
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [requests, setRequests] = useState<ResourceRequest[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [category, setCategory] = useState('all');
+  const search = searchParams.get('search') || '';
 
   useEffect(() => {
     if (!user) return;
@@ -48,6 +54,8 @@ export default function ProviderDashboard() {
       .finally(() => setLoading(false));
     getProviderRequests(user.id).then(setRequests).catch(() => setActionError('Unable to load resource requests.'));
   }, [user]);
+
+  const filteredListings = useMemo(() => filterResourceListings(listings, search, category), [listings, search, category]);
 
   const changeStatus = async (listing: ResourceListing, status: ResourceListing['status']) => {
     setActionError('');
@@ -109,11 +117,26 @@ export default function ProviderDashboard() {
         {/* Listings table */}
         <div className="lg:col-span-2">
           <Card className="p-6">
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <h2 className="text-lg font-semibold text-gray-900">Recent Listings</h2>
-              <Button to="/provider/resources/new" variant="primary" size="sm">
-                <Plus className="w-4 h-4" /> New Listing
-              </Button>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2 border border-gray-200">
+                  <Search className="w-4 h-4 text-gray-400" />
+                  <input type="search" aria-label="Search listings" placeholder="Search listings..." value={search} onChange={(event) => {
+                    const nextParams = new URLSearchParams(searchParams);
+                    if (event.target.value) nextParams.set('search', event.target.value);
+                    else nextParams.delete('search');
+                    setSearchParams(nextParams, { replace: true });
+                  }} className="bg-transparent text-sm outline-none w-32 sm:w-44" />
+                </div>
+                <select aria-label="Filter listings by category" value={category} onChange={(event) => setCategory(event.target.value)} className="input-field text-sm py-2">
+                  <option value="all">All categories</option>
+                  {Array.from(new Set(listings.map((listing) => listing.category))).map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+                <Button to="/provider/resources/new" variant="primary" size="sm">
+                  <Plus className="w-4 h-4" /> New Listing
+                </Button>
+              </div>
             </div>
             {(loadError || actionError) && <div className="mb-4 flex items-center gap-2 text-sm text-error-700"><AlertCircle className="w-4 h-4" />{loadError || actionError}</div>}
             <div className="overflow-x-auto scrollbar-hide">
@@ -129,7 +152,7 @@ export default function ProviderDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {loading ? <tr><td colSpan={6} className="py-8 text-center text-sm text-gray-500">Loading your listings...</td></tr> : listings.length === 0 ? <tr><td colSpan={6} className="py-8 text-center text-sm text-gray-500">No resources listed yet.</td></tr> : listings.map((listing) => (
+                  {loading ? <tr><td colSpan={6} className="py-8 text-center text-sm text-gray-500">Loading your listings...</td></tr> : filteredListings.length === 0 ? <tr><td colSpan={6} className="py-8 text-center text-sm text-gray-500">{listings.length === 0 ? 'No resources listed yet.' : 'No listings match your search.'}</td></tr> : filteredListings.map((listing) => (
                     <tr key={listing.id} className="border-b border-gray-50 hover:bg-brand-50/30 transition-colors">
                       <td className="py-3 pr-4">
                         <div className="font-medium text-gray-900 text-sm">{listing.title}</div>
@@ -143,6 +166,7 @@ export default function ProviderDashboard() {
                       <td className="py-3 text-sm text-gray-500">{postedLabel(listing)}</td>
                       <td className="py-3 text-right whitespace-nowrap">
                         <Button to={`/provider/resources/${listing.id}/edit`} variant="ghost" size="sm">Edit</Button>
+                        <Button to={`/provider/resources/${listing.id}/analyze`} variant="ghost" size="sm"><Sparkles className="w-4 h-4" /> Analyze</Button>
                         {listing.status === 'available' && <Button variant="ghost" size="sm" onClick={() => changeStatus(listing, 'cancelled')}>Cancel</Button>}
                         <Button variant="ghost" size="sm" onClick={() => removeListing(listing)}>Delete</Button>
                       </td>
