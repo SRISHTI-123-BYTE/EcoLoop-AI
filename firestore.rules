@@ -47,11 +47,26 @@ service cloud.firestore {
         || (signedIn() && resource.data.providerId == request.auth.uid);
     }
 
+    match /resourceAnalyses/{analysisId} {
+      allow create: if signedIn()
+        && request.resource.data.providerId == request.auth.uid
+        && get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.providerId == request.auth.uid;
+      allow read: if signedIn()
+        && (resource.data.providerId == request.auth.uid || isAdmin());
+    }
+
+    match /aiFeedback/{feedbackId} {
+      allow create: if signedIn() && request.resource.data.providerId == request.auth.uid
+        && get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.providerId == request.auth.uid;
+      allow read: if signedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
+    }
+
     match /resourceRequests/{requestId} {
       allow create: if signedIn()
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'receiver'
         && request.resource.data.receiverId == request.auth.uid
-        && request.resource.data.providerId == get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.providerId;
+        && request.resource.data.providerId == get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.providerId
+        && get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.status == 'available';
       allow read: if signedIn()
         && (resource.data.receiverId == request.auth.uid
           || resource.data.providerId == request.auth.uid

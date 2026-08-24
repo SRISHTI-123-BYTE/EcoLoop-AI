@@ -72,10 +72,11 @@ export default function ResourceListingPage() {
 
     setLoading(true);
     try {
+      let savedResourceId = resourceId;
       if (editing && resourceId) await updateResourceListing(resourceId, form);
-      else await createResourceListing(user.id, user.fullName, form);
+      else savedResourceId = await createResourceListing(user.id, user.fullName, form);
       setSaved(true);
-      setTimeout(() => navigate('/provider/dashboard'), 900);
+      setTimeout(() => navigate(`/provider/resources/${savedResourceId}/analyze`), 900);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to save this resource. Check your connection and try again.');
     } finally {

@@ -2,7 +2,7 @@ import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimes
 import { db } from '@/firebase/config';
 import { storage } from '@/firebase/config';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import type { CreateResourceListingData, ResourceListing, ResourceRequest, ResourceStatus } from '@/types';
+import type { AIAnalysis, CreateResourceListingData, ResourceListing, ResourceRequest, ResourceStatus } from '@/types';
 
 const resourcesCollection = collection(db, 'resources');
 
@@ -105,4 +105,36 @@ export async function getProviderRequests(providerId: string): Promise<ResourceR
 export async function updateResourceRequest(requestId: string, status: ResourceRequest['status'], resourceId: string): Promise<void> {
   await updateDoc(doc(db, 'resourceRequests', requestId), { status });
   if (status === 'approved') await updateResourceStatus(resourceId, 'claimed');
+}
+
+export async function saveAIAnalysis(providerId: string, id: string, analysis: AIAnalysis, confirmed: boolean, correction?: Partial<AIAnalysis>): Promise<void> {
+  await updateDoc(doc(db, 'resources', id), {
+    aiAnalysis: analysis,
+    aiConfirmed: confirmed,
+    ...(correction ? { aiCorrection: { ...correction, correctedAt: new Date().toISOString() } } : {}),
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await addDoc(collection(db, 'resourceAnalyses'), {
+      resourceId: id,
+      providerId,
+      analysis,
+      confirmed,
+      correction: correction || null,
+      analyzedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn('Analysis history is unavailable until the latest Firestore rules are deployed.', error);
+  }
+}
+
+export async function submitAIFeedback(providerId: string, resourceId: string, analysis: AIAnalysis, correct: boolean, correction?: { category: string; condition: string }): Promise<void> {
+  await addDoc(collection(db, 'aiFeedback'), {
+    providerId,
+    resourceId,
+    analysis,
+    correct,
+    correction: correction || null,
+    submittedAt: serverTimestamp(),
+  });
 }

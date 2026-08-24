@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Recycle, Menu, X, LogOut, User as UserIcon, Bell, Search,
   LayoutDashboard, Package, Users, BarChart3, Settings, ClipboardList, Truck,
@@ -43,6 +43,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   if (!user) {
     navigate('/login');
@@ -147,6 +148,13 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               <input
                 type="text"
                 placeholder="Search..."
+                value={searchParams.get('search') || ''}
+                onChange={(event) => {
+                  const nextParams = new URLSearchParams(searchParams);
+                  if (event.target.value) nextParams.set('search', event.target.value);
+                  else nextParams.delete('search');
+                  setSearchParams(nextParams, { replace: true });
+                }}
                 className="bg-transparent text-sm outline-none w-40 lg:w-64"
               />
             </div>

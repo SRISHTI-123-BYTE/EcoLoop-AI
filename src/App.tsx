@@ -14,6 +14,7 @@ import ResourceListingPage from '@/pages/ResourceListingPage';
 import ReceiverDashboard from '@/pages/ReceiverDashboard';
 import AdminDashboard from '@/pages/AdminDashboard';
 import ResourceDetailPage from '@/pages/ResourceDetailPage';
+import ResourceAnalysisPage from '@/pages/ResourceAnalysisPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -110,6 +111,16 @@ export default function App() {
               <RequireAuth>
                 <RequireRole role="provider">
                   <ResourceListingPage />
+                </RequireRole>
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/provider/resources/:resourceId/analyze"
+            element={
+              <RequireAuth>
+                <RequireRole role="provider">
+                  <ResourceAnalysisPage />
                 </RequireRole>
               </RequireAuth>
             }

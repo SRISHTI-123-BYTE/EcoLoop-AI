@@ -1,5 +1,6 @@
 import { Package, Search, Leaf, Truck, Heart, MapPin, Clock, ArrowRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
@@ -8,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getAvailableResourceListings } from '@/firebase/resources';
 import { getReceiverRequests } from '@/firebase/resources';
 import type { ResourceListing, ResourceRequest } from '@/types';
+import { filterResourceListings } from '@/utils/resourceFiltering';
 
 const stats = [
   { label: 'Resources Received', value: '186', icon: <Package className="w-5 h-5" />, color: 'brand' },
@@ -25,20 +27,19 @@ const statusVariant: Record<string, 'success' | 'warning' | 'brand'> = {
 export default function ReceiverDashboard() {
   const { user } = useAuth();
   const [resources, setResources] = useState<ResourceListing[]>([]);
-  const [search, setSearch] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
   const [category, setCategory] = useState('all');
+  const search = searchParams.get('search') || '';
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [myRequests, setMyRequests] = useState<ResourceRequest[]>([]);
 
   useEffect(() => {
-    getAvailableResourceListings().then(setResources).finally(() => setLoading(false));
+    getAvailableResourceListings().then(setResources).catch(() => setLoadError('Unable to load available resources right now.')).finally(() => setLoading(false));
     if (user) getReceiverRequests(user.id).then(setMyRequests);
   }, [user]);
 
-  const filteredResources = useMemo(() => resources.filter((resource) => {
-    const matchesSearch = `${resource.title} ${resource.description} ${resource.city} ${resource.providerName}`.toLowerCase().includes(search.toLowerCase());
-    return matchesSearch && (category === 'all' || resource.category === category);
-  }), [resources, search, category]);
+  const filteredResources = useMemo(() => filterResourceListings(resources, search, category), [resources, search, category]);
 
   return (
     <DashboardLayout>
@@ -71,7 +72,12 @@ export default function ReceiverDashboard() {
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2 border border-gray-200">
                   <Search className="w-4 h-4 text-gray-400" />
-                  <input type="text" placeholder="Search..." value={search} onChange={(event) => setSearch(event.target.value)} className="bg-transparent text-sm outline-none w-32 sm:w-48" />
+                  <input type="text" placeholder="Search..." value={search} onChange={(event) => {
+                    const nextParams = new URLSearchParams(searchParams);
+                    if (event.target.value) nextParams.set('search', event.target.value);
+                    else nextParams.delete('search');
+                    setSearchParams(nextParams, { replace: true });
+                  }} className="bg-transparent text-sm outline-none w-32 sm:w-48" />
                 </div>
                 <select aria-label="Filter by category" value={category} onChange={(event) => setCategory(event.target.value)} className="input-field text-sm py-2">
                   <option value="all">All categories</option>
@@ -81,7 +87,7 @@ export default function ReceiverDashboard() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {loading ? <p className="col-span-2 py-8 text-center text-sm text-gray-500">Loading available resources...</p> : filteredResources.length === 0 ? <p className="col-span-2 py-8 text-center text-sm text-gray-500">No available resources match your search.</p> : filteredResources.map((resource) => (
+              {loading ? <p className="col-span-2 py-8 text-center text-sm text-gray-500">Loading available resources...</p> : loadError ? <p className="col-span-2 py-8 text-center text-sm text-error-700">{loadError}</p> : filteredResources.length === 0 ? <p className="col-span-2 py-8 text-center text-sm text-gray-500">No available resources match your search.</p> : filteredResources.map((resource) => (
                 <div key={resource.id} className="p-4 rounded-xl border border-gray-100 hover:border-brand-200 hover:shadow-md transition-all">
                   <div className="flex items-start justify-between mb-2">
                     <div>

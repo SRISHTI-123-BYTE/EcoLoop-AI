@@ -29,6 +29,10 @@ export default function ResourceDetailPage() {
   const request = async (event: FormEvent) => {
     event.preventDefault();
     if (!resource || !resourceId || !user) return;
+    if (resource.status !== 'available') {
+      setError('This resource is no longer available.');
+      return;
+    }
     setSending(true);
     try {
       await createResourceRequest(resourceId, resource.providerId, user.id, user.fullName, message.trim());
